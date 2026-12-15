@@ -86,6 +86,7 @@ async function chopTree() {
 
     const logs =findConnectedLogs(log)
     bot.pathfinder.setMovements(new Movements(bot))
+    await equipAxe()
     let amount = 0
     for (const block of logs) {
         await bot.pathfinder.goto(new goals.GoalLookAtBlock(block.position, bot.world))
@@ -150,5 +151,18 @@ async function giveInventory(player) {
     await bot.lookAt(face)
     for (const item of items) {
         await bot.tossStack(item)
+    }
+}
+
+async function equipAxe() {
+    const axeRanking = ['netherite_axe', 'diamond_axe', 'iron_axe', 'stone_axe', 'golden_axe', 'wooden_axe']
+    const items = bot.inventory.items()
+
+    for (const axeName of axeRanking) {
+        const axe = items.find((item) => item.name === axeName)
+        if (axe) {
+            await bot.equip(axe, 'hand')
+            return
+        }
     }
 }
