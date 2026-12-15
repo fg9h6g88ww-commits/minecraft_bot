@@ -54,6 +54,21 @@ bot.on('chat', (username, message) => {
     if (message === 'chop') {
         chopTree().catch((err) => bot.chat('失敗しました: ' + err.message))
     }
+
+    if (message === 'inv') {
+        const items = bot.inventory.items()
+        if (items.length === 0) {
+            bot.chat('何も持っていません')
+            return
+        }
+        const text = items.map((item) => item.name + ' x' + item.count).join(', ')
+        bot.chat(text)
+    }
+
+    if (message === 'give') {
+        const player = bot.players[username]
+        giveInventory(player).catch((err) => bot.chat('失敗しました: ' + err.message))
+    }
 })
 
 async function chopTree() {
@@ -71,12 +86,14 @@ async function chopTree() {
 
     const logs =findConnectedLogs(log)
     bot.pathfinder.setMovements(new Movements(bot))
+    let amount = 0
     for (const block of logs) {
         await bot.pathfinder.goto(new goals.GoalLookAtBlock(block.position, bot.world))
         await bot.dig(block)
         await collectDrop()
-        bot.chat('1つ切りました')
+        amount++
     }
+    bot.chat(amount + 'つ切りました')
 }
 
 async function collectDrop() {
@@ -115,4 +132,23 @@ function findConnectedLogs(startBlock) {
         }
     }
     return found
+}
+
+async function giveInventory(player) {
+    if (!player || !player.entity) {
+            bot.chat('あなたの姿が見えません')
+            return
+        }
+
+    const pos = player.entity.position
+    const face = pos.offset(0, 1.6, 0)
+    bot.pathfinder.setMovements(new Movements(bot))
+    await bot.pathfinder.goto(new goals.GoalNear(pos.x, pos.y, pos.z, 1))
+
+    const items = bot.inventory.items()
+
+    await bot.lookAt(face)
+    for (const item of items) {
+        await bot.tossStack(item)
+    }
 }
