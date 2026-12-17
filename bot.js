@@ -12,37 +12,30 @@ bot.loadPlugin(pathfinder)
 
 bot.on('spawn', () => {
     bot.chat('こんにちは、参加しました')
-})
+    bot.on('goal_reached', () => {
+        bot.chat('着きました')
+        })
+    })
 
 bot.on('chat', (username, message) => {
     if (username === bot.username) return
     
     if (message === 'come') {
-        const player = bot.players[username]
-        if (!player || !player.entity) {
-            bot.chat('あなたの姿が見えません')
-            return
-        }
+        const target = getPlayerEntity(username)
+        if (!target) return
 
-        const pos = player.entity.position
+        const pos = target.position
         bot.pathfinder.setMovements(new Movements(bot))
         bot.pathfinder.setGoal(new goals.GoalNear(pos.x, pos.y, pos.z, 1))
         bot.chat('今行きます')
-
-        bot.on('goal_reached', () => {
-            bot.chat('着きました')
-        })
     }
 
     if (message === 'follow') {
-        const player = bot.players[username]
-        if (!player || !player.entity) {
-            bot.chat('あなたの姿が見えません')
-            return
-        }
+        const target = getPlayerEntity(username)
+        if (!target) return
 
         bot.pathfinder.setMovements(new Movements(bot))
-        bot.pathfinder.setGoal(new goals.GoalFollow(player.entity, 2), true)
+        bot.pathfinder.setGoal(new goals.GoalFollow(target, 2), true)
         bot.chat('付いていきます')
     }
 
@@ -65,9 +58,18 @@ bot.on('chat', (username, message) => {
         bot.chat(text)
     }
 
-    if (message === 'give') {
-        const player = bot.players[username]
-        giveInventory(player).catch((err) => bot.chat('失敗しました: ' + err.message))
+    if (message === 'give') {   
+        giveInventory(username).catch((err) => bot.chat('失敗しました: ' + err.message))
+    }
+
+    if (message === 'look') {
+        const pos = bot.entity.position
+        const below = bot.blockAt(pos.offset(0, -1, 0))
+        const north = bot.blockAt(pos.offset(0, 0, -1))
+        const south = bot.blockAt(pos.offset(0, 0, 1))
+        const east = bot.blockAt(pos.offset(1, 0, 0))
+        const west = bot.blockAt(pos.offset(-1, 0, 0))
+        bot.chat('下: ' + below.name + ', 北: ' + north.name + ', 南: ' + south.name + ', 東: ' + east.name + ', 西: ' + west.name)
     }
 })
 
@@ -89,7 +91,8 @@ async function chopTree() {
     await equipAxe()
     let amount = 0
     for (const block of logs) {
-        await bot.pathfinder.goto(new goals.GoalLookAtBlock(block.position, bot.world))
+        const p = block.position
+        await bot.pathfinder.goto(new goals.GoalGetToBlock(p.x, p.y, p.z))
         await bot.dig(block)
         await collectDrop()
         amount++
@@ -135,13 +138,11 @@ function findConnectedLogs(startBlock) {
     return found
 }
 
-async function giveInventory(player) {
-    if (!player || !player.entity) {
-            bot.chat('あなたの姿が見えません')
-            return
-        }
+async function giveInventory(username) {
+    const player = getPlayerEntity(username)
+    if (!player) return
 
-    const pos = player.entity.position
+    const pos = player.position
     const face = pos.offset(0, 1.6, 0)
     bot.pathfinder.setMovements(new Movements(bot))
     await bot.pathfinder.goto(new goals.GoalNear(pos.x, pos.y, pos.z, 1))
@@ -165,4 +166,13 @@ async function equipAxe() {
             return
         }
     }
+}
+
+function getPlayerEntity(username) {
+    const player = bot.players[username]
+    if (!player || !player.entity) {
+        bot.chat('あなたの姿が見えません')
+        return null
+    }
+    return player.entity
 }
