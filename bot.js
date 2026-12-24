@@ -15,58 +15,59 @@ bot.on('spawn', () => {
     })
 
 bot.on('chat', (username, message) => {
-    if (username === bot.username) return
+    try {
+        if (username === bot.username) return
+            if (username === bot.username) return
     
-    if (message === 'come') {
-        comeTo(username).catch((err) => bot.chat('失敗しました: ' + err.message))
+            if (message === 'come') {
+                comeTo(username).catch((err) => bot.chat('失敗しました: ' + err.message))
+            }
 
-        const pos = target.position
-        bot.pathfinder.setMovements(makeMovements())
-        bot.pathfinder.setGoal(new goals.GoalNear(pos.x, pos.y, pos.z, 1))
-        bot.chat('今行きます')
-    }
+            if (message === 'follow') {
+                const target = getPlayerEntity(username)
+                if (!target) return
 
-    if (message === 'follow') {
-        const target = getPlayerEntity(username)
-        if (!target) return
+                bot.pathfinder.setMovements(makeMovements())
+                bot.pathfinder.setGoal(new goals.GoalFollow(target, 2), true)
+                bot.chat('付いていきます')
+            }
 
-        bot.pathfinder.setMovements(makeMovements())
-        bot.pathfinder.setGoal(new goals.GoalFollow(target, 2), true)
-        bot.chat('付いていきます')
-    }
+            if (message === 'stop') {
+                bot.pathfinder.stop()
+                bot.chat('その場で止まります')
+            }
 
-    if (message === 'stop') {
-        bot.pathfinder.stop()
-        bot.chat('その場で止まります')
-    }
+            if (message === 'chop') {
+                chopTree().catch((err) => bot.chat('失敗しました: ' + err.message))
+            }
 
-    if (message === 'chop') {
-        chopTree().catch((err) => bot.chat('失敗しました: ' + err.message))
-    }
+            if (message === 'inv') {
+                const items = bot.inventory.items()
+                if (items.length === 0) {
+                    bot.chat('何も持っていません')
+                    return
+                }
+                const text = items.map((item) => item.name + ' x' + item.count).join(', ')
+                bot.chat(text)
+            }
 
-    if (message === 'inv') {
-        const items = bot.inventory.items()
-        if (items.length === 0) {
-            bot.chat('何も持っていません')
-            return
+            if (message === 'give') {   
+                giveInventory(username).catch((err) => bot.chat('失敗しました: ' + err.message))
+            }
+
+            if (message === 'look') {
+                const pos = bot.entity.position
+                const below = bot.blockAt(pos.offset(0, -1, 0))
+                const north = bot.blockAt(pos.offset(0, 0, -1))
+                const south = bot.blockAt(pos.offset(0, 0, 1))
+                const east = bot.blockAt(pos.offset(1, 0, 0))
+                const west = bot.blockAt(pos.offset(-1, 0, 0))
+                bot.chat('下: ' + below.name + ', 北: ' + north.name + ', 南: ' + south.name + ', 東: ' + east.name + ', 西: ' + west.name)
+            }
+        } catch (err) {
+            bot.chat('エラー: ' + err.message)
+            console.log(err)
         }
-        const text = items.map((item) => item.name + ' x' + item.count).join(', ')
-        bot.chat(text)
-    }
-
-    if (message === 'give') {   
-        giveInventory(username).catch((err) => bot.chat('失敗しました: ' + err.message))
-    }
-
-    if (message === 'look') {
-        const pos = bot.entity.position
-        const below = bot.blockAt(pos.offset(0, -1, 0))
-        const north = bot.blockAt(pos.offset(0, 0, -1))
-        const south = bot.blockAt(pos.offset(0, 0, 1))
-        const east = bot.blockAt(pos.offset(1, 0, 0))
-        const west = bot.blockAt(pos.offset(-1, 0, 0))
-        bot.chat('下: ' + below.name + ', 北: ' + north.name + ', 南: ' + south.name + ', 東: ' + east.name + ', 西: ' + west.name)
-    }
 })
 
 async function chopTree() {
@@ -88,7 +89,7 @@ async function chopTree() {
     for (const block of logs) {
         const p = block.position
         await bot.pathfinder.goto(new goals.GoalGetToBlock(p.x, p.y, p.z))
-        await equipAxe()
+        await equipBestTool('axe')
         await bot.dig(block)
         await collectDrop()
         amount++
@@ -153,14 +154,15 @@ async function giveInventory(username) {
     }
 }
 
-async function equipAxe() {
-    const axeRanking = ['netherite_axe', 'diamond_axe', 'iron_axe', 'stone_axe', 'golden_axe', 'wooden_axe']
+async function equipBestTool(toolType) {
+    const materials = ['netherite', 'diamond', 'iron', 'stone', 'golden', 'wooden']
     const items = bot.inventory.items()
 
-    for (const axeName of axeRanking) {
-        const axe = items.find((item) => item.name === axeName)
-        if (axe) {
-            await bot.equip(axe, 'hand')
+    for (const material of materials) {
+        const wantTool = material + '_' + toolType
+        const bestTool = items.find((item) => item.name === wantTool)
+        if (bestTool) {
+            await bot.equip(bestTool, 'hand')
             return
         }
     }
