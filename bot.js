@@ -63,6 +63,7 @@ bot.on('chat', (username, message) => {
                 const east = bot.blockAt(pos.offset(1, 0, 0))
                 const west = bot.blockAt(pos.offset(-1, 0, 0))
                 bot.chat('下: ' + below.name + ', 北: ' + north.name + ', 南: ' + south.name + ', 東: ' + east.name + ', 西: ' + west.name)
+                bot.chat('足元の素材: ' + below.material)
             }
         } catch (err) {
             bot.chat('エラー: ' + err.message)
@@ -89,7 +90,7 @@ async function chopTree() {
     for (const block of logs) {
         const p = block.position
         await bot.pathfinder.goto(new goals.GoalGetToBlock(p.x, p.y, p.z))
-        await equipBestTool('axe')
+        await equipToolFor(block)
         await bot.dig(block)
         await collectDrop()
         amount++
@@ -192,4 +193,13 @@ async function comeTo(username) {
     bot.chat('いま行きます')
     await bot.pathfinder.goto(new goals.GoalNear(pos.x, pos.y, pos.z, 1))
     bot.chat('着きました')
+}
+
+async function equipToolFor(block) {
+    const toolFor = block.material
+    if (toolFor && toolFor.startsWith('mineable/')) {
+        const toolType = toolFor.split('/')[1]
+
+        await equipBestTool(toolType)
+    }
 }
