@@ -12,20 +12,16 @@ bot.loadPlugin(pathfinder)
 
 bot.on('spawn', () => {
     bot.chat('こんにちは、参加しました')
-    bot.on('goal_reached', () => {
-        bot.chat('着きました')
-        })
     })
 
 bot.on('chat', (username, message) => {
     if (username === bot.username) return
     
     if (message === 'come') {
-        const target = getPlayerEntity(username)
-        if (!target) return
+        comeTo(username).catch((err) => bot.chat('失敗しました: ' + err.message))
 
         const pos = target.position
-        bot.pathfinder.setMovements(new Movements(bot))
+        bot.pathfinder.setMovements(makeMovements())
         bot.pathfinder.setGoal(new goals.GoalNear(pos.x, pos.y, pos.z, 1))
         bot.chat('今行きます')
     }
@@ -34,7 +30,7 @@ bot.on('chat', (username, message) => {
         const target = getPlayerEntity(username)
         if (!target) return
 
-        bot.pathfinder.setMovements(new Movements(bot))
+        bot.pathfinder.setMovements(makeMovements())
         bot.pathfinder.setGoal(new goals.GoalFollow(target, 2), true)
         bot.chat('付いていきます')
     }
@@ -87,12 +83,12 @@ async function chopTree() {
     bot.chat('原木を見つけました')
 
     const logs =findConnectedLogs(log)
-    bot.pathfinder.setMovements(new Movements(bot))
-    await equipAxe()
+    bot.pathfinder.setMovements(makeMovements())
     let amount = 0
     for (const block of logs) {
         const p = block.position
         await bot.pathfinder.goto(new goals.GoalGetToBlock(p.x, p.y, p.z))
+        await equipAxe()
         await bot.dig(block)
         await collectDrop()
         amount++
@@ -144,10 +140,12 @@ async function giveInventory(username) {
 
     const pos = player.position
     const face = pos.offset(0, 1.6, 0)
-    bot.pathfinder.setMovements(new Movements(bot))
+    bot.pathfinder.setMovements(makeMovements())
     await bot.pathfinder.goto(new goals.GoalNear(pos.x, pos.y, pos.z, 1))
+    bot.chat('着きました')
 
     const items = bot.inventory.items()
+    bot.chat(items.length + '種類のアイテムを渡します')
 
     await bot.lookAt(face)
     for (const item of items) {
@@ -175,4 +173,21 @@ function getPlayerEntity(username) {
         return null
     }
     return player.entity
+}
+
+function makeMovements() {
+    const movements = new Movements(bot)
+    movements.scafoldingBlocks = [bot.registry.itemsByName.pumpkin.id]
+    return movements
+}
+
+async function comeTo(username) {
+    const target = getPlayerEntity(username)
+    if (!target) return
+
+    const pos = target.position
+    bot.pathfinder.setMovements(makeMovements())
+    bot.chat('いま行きます')
+    await bot.pathfinder.goto(new goals.GoalNear(pos.x, pos.y, pos.z, 1))
+    bot.chat('着きました')
 }
