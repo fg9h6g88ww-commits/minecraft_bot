@@ -65,6 +65,10 @@ bot.on('chat', (username, message) => {
                 bot.chat('下: ' + below.name + ', 北: ' + north.name + ', 南: ' + south.name + ', 東: ' + east.name + ', 西: ' + west.name)
                 bot.chat('足元の素材: ' + below.material)
             }
+
+            if (message === 'mine') {
+                mineOre().catch((err) => bot.chat('失敗しました: ' + err.message))
+            }
         } catch (err) {
             bot.chat('エラー: ' + err.message)
             console.log(err)
@@ -82,9 +86,9 @@ async function chopTree() {
         return
     }
 
-    bot.chat('原木を見つけました')
+    bot.chat(log.name + 'を見つけました')
 
-    const logs =findConnectedLogs(log)
+    const logs =findConnectedBlocks(log, (block) => block.name === log.name)
     bot.pathfinder.setMovements(makeMovements())
     let amount = 0
     for (const block of logs) {
@@ -95,7 +99,7 @@ async function chopTree() {
         await collectDrop()
         amount++
     }
-    bot.chat(amount + 'つ切りました')
+    bot.chat(log.name + 'を' + amount + '個切りました')
 }
 
 async function collectDrop() {
@@ -111,7 +115,7 @@ async function collectDrop() {
     await bot.pathfinder.goto(new goals.GoalNear(pos.x, pos.y, pos.z, 1))
 }
 
-function findConnectedLogs(startBlock) {
+function findConnectedBlocks(startBlock, isTarget) {
     const found = []
     const toCheck = [startBlock.position]
     const checked = new Set()
@@ -122,7 +126,7 @@ function findConnectedLogs(startBlock) {
         checked.add(pos.toString())
 
         const block = bot.blockAt(pos)
-        if (!block || !block.name.endsWith('_log')) continue
+        if (!block || !isTarget(block)) continue
         found.push(block)
 
         for (let dx = -1; dx <= 1; dx++) {
@@ -202,4 +206,31 @@ async function equipToolFor(block) {
 
         await equipBestTool(toolType)
     }
+}
+
+async function mineOre() {
+    const ore = bot.findBlock({
+        matching: (block) => block.name.endsWith('_ore'),
+        maxDistance: 32
+    })
+
+    if (!ore) {
+        bot.chat('近くに鉱石がありません')
+        return
+    }
+
+    bot.chat(ore.name + 'を見つけました')
+
+    const ores = findConnectedBlocks(ore, (block) => block.name === ore.name)
+    bot.pathfinder.setMovements(makeMovements())
+    let amount = 0
+    for(const block of ores) {
+        const p = block.position
+        await bot.pathfinder.goto(new goals.GoalGetToBlock(p.x, p.y, p.z))
+        await equipToolFor(block)
+        await bot.dig(block)
+        await collectDrop()
+        amount++
+    }
+    bot.chat(ore.name + 'を' + amount + '個掘りました')
 }
