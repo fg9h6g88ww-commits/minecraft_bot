@@ -10,6 +10,13 @@ const bot = mineflayer.createBot({
 
 bot.loadPlugin(pathfinder)
 
+const directions = {
+    north: {x: 0, z: -1},
+    south: {x: 0, z: 1},
+    east: {x: 1, z: 0},
+    west: {x: -1, z: 0}
+}
+
 bot.on('spawn', () => {
     bot.chat('こんにちは、参加しました')
     })
@@ -17,58 +24,66 @@ bot.on('spawn', () => {
 bot.on('chat', (username, message) => {
     try {
         if (username === bot.username) return
-            if (username === bot.username) return
-    
-            if (message === 'come') {
-                comeTo(username).catch((err) => bot.chat('失敗しました: ' + err.message))
-            }
 
-            if (message === 'follow') {
-                const target = getPlayerEntity(username)
-                if (!target) return
+        const words = message.split(' ')
 
-                bot.pathfinder.setMovements(makeMovements())
-                bot.pathfinder.setGoal(new goals.GoalFollow(target, 2), true)
-                bot.chat('付いていきます')
-            }
+        if (message === 'come') {
+            comeTo(username).catch((err) => bot.chat('失敗しました: ' + err.message))
+        }
 
-            if (message === 'stop') {
-                bot.pathfinder.stop()
-                bot.chat('その場で止まります')
-            }
+        if (message === 'follow') {
+            const target = getPlayerEntity(username)
+            if (!target) return
 
-            if (message === 'chop') {
-                chopTree().catch((err) => bot.chat('失敗しました: ' + err.message))
-            }
+            bot.pathfinder.setMovements(makeMovements())
+            bot.pathfinder.setGoal(new goals.GoalFollow(target, 2), true)
+            bot.chat('付いていきます')
+        }
 
-            if (message === 'inv') {
-                const items = bot.inventory.items()
-                if (items.length === 0) {
-                    bot.chat('何も持っていません')
-                    return
-                }
-                const text = items.map((item) => item.name + ' x' + item.count).join(', ')
-                bot.chat(text)
-            }
+        if (message === 'stop') {
+            bot.pathfinder.stop()
+            bot.chat('その場で止まります')
+        }
 
-            if (message === 'give') {   
-                giveInventory(username).catch((err) => bot.chat('失敗しました: ' + err.message))
-            }
+        if (message === 'chop') {
+            chopTree().catch((err) => bot.chat('失敗しました: ' + err.message))
+        }
 
-            if (message === 'look') {
-                const pos = bot.entity.position
-                const below = bot.blockAt(pos.offset(0, -1, 0))
-                const north = bot.blockAt(pos.offset(0, 0, -1))
-                const south = bot.blockAt(pos.offset(0, 0, 1))
-                const east = bot.blockAt(pos.offset(1, 0, 0))
-                const west = bot.blockAt(pos.offset(-1, 0, 0))
-                bot.chat('下: ' + below.name + ', 北: ' + north.name + ', 南: ' + south.name + ', 東: ' + east.name + ', 西: ' + west.name)
-                bot.chat('足元の素材: ' + below.material)
+        if (message === 'inv') {
+            const items = bot.inventory.items()
+            if (items.length === 0) {
+                bot.chat('何も持っていません')
+                return
             }
+            const text = items.map((item) => item.name + ' x' + item.count).join(', ')
+            bot.chat(text)
+        }
 
-            if (message === 'mine') {
-                mineOre().catch((err) => bot.chat('失敗しました: ' + err.message))
-            }
+        if (message === 'give') {   
+            giveInventory(username).catch((err) => bot.chat('失敗しました: ' + err.message))
+        }
+
+        if (message === 'look') {
+            const pos = bot.entity.position
+            const below = bot.blockAt(pos.offset(0, -1, 0))
+            const north = bot.blockAt(pos.offset(0, 0, -1))
+            const south = bot.blockAt(pos.offset(0, 0, 1))
+            const east = bot.blockAt(pos.offset(1, 0, 0))
+            const west = bot.blockAt(pos.offset(-1, 0, 0))
+            bot.chat('下: ' + below.name + ', 北: ' + north.name + ', 南: ' + south.name + ', 東: ' + east.name + ', 西: ' + west.name)
+            bot.chat('足元の素材: ' + below.material)
+        }
+
+        if (message === 'mine') {
+            mineOre().catch((err) => bot.chat('失敗しました: ' + err.message))
+        }
+
+        if (words[0] === 'tunnel') {
+            const direction = words[1]
+            const length = Number(words[2])
+            digTunnel(direction, length).catch((err) => bot.chat('失敗しました: ' + err.message))
+        }
+        
         } catch (err) {
             bot.chat('エラー: ' + err.message)
             console.log(err)
@@ -233,4 +248,37 @@ async function mineOre() {
         amount++
     }
     bot.chat(ore.name + 'を' + amount + '個掘りました')
+}
+
+async function digTunnel(direction, length) {
+    const d = directions[direction]
+    if (!d) {
+        bot.chat(direction + 'という方角はわかりません')
+        return
+    }
+    const start = bot.entity.position.floored()
+    bot.pathfinder.setMovements(makeMovements())
+    let amount = 0
+
+    for (let i = 1; i <= length; i++) {
+
+        const feetPos = start.offset(d.x * i, 0, d.z * i)
+        const headPos = start.offset(d.x * i, 1, d.z * i)
+
+        if (await digIfNeeded(headPos))amount++
+        if (await digIfNeeded(feetPos)) amount++
+
+        await bot.pathfinder.goto(new goals.GoalBlock(feetPos.x, feetPos.y, feetPos.z))
+    }
+
+    bot.chat(amount + 'ブロック掘りました')
+}
+
+async function digIfNeeded(pos) {
+    const block = bot.blockAt(pos)
+    if (!block || block.name === 'air') return false
+
+    await equipToolFor(block)
+    await bot.dig(block)
+    return true
 }
