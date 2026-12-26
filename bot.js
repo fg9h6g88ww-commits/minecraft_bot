@@ -235,27 +235,19 @@ async function mineOre() {
     }
 
     bot.chat(ore.name + 'を見つけました')
-
-    const ores = findConnectedBlocks(ore, (block) => block.name === ore.name)
-    bot.pathfinder.setMovements(makeMovements())
-    let amount = 0
-    for(const block of ores) {
-        const p = block.position
-        await bot.pathfinder.goto(new goals.GoalGetToBlock(p.x, p.y, p.z))
-        await equipToolFor(block)
-        await bot.dig(block)
-        await collectDrop()
-        amount++
-    }
-    bot.chat(ore.name + 'を' + amount + '個掘りました')
+    await mineVein(ore)
 }
 
 async function digTunnel(direction, length) {
     const d = directions[direction]
+
     if (!d) {
         bot.chat(direction + 'という方角はわかりません')
         return
     }
+
+    const left = {x: d.z, z: -d.x}
+    const right = {x: -d.z, z: d.x}
     const start = bot.entity.position.floored()
     bot.pathfinder.setMovements(makeMovements())
     let amount = 0
@@ -269,6 +261,20 @@ async function digTunnel(direction, length) {
         if (await digIfNeeded(feetPos)) amount++
 
         await bot.pathfinder.goto(new goals.GoalBlock(feetPos.x, feetPos.y, feetPos.z))
+
+        const overPos = start.offset(d.x * i, 2, d.z * i)
+        const underPos = start.offset(d.x * i, -1, d.z * i)
+        const leftFeetPos = feetPos.offset(left.x, 0, left.z)
+        const rightFeetPos = feetPos.offset(right.x, 0, right.z)
+        const leftHeadPos = headPos.offset(left.x, 0, left.z)
+        const rightHeadPos = headPos.offset(right.x, 0, right.z)
+
+        if (await digIfOre(overPos, feetPos)) amount++
+        if (await digIfOre(leftHeadPos, feetPos)) amount++
+        if (await digIfOre(rightHeadPos, feetPos)) amount++
+        if (await digIfOre(leftFeetPos, feetPos)) amount++
+        if (await digIfOre(rightFeetPos, feetPos)) amount++
+        if (await digIfOre(underPos, feetPos)) amount++
     }
 
     bot.chat(amount + 'ブロック掘りました')
@@ -281,4 +287,30 @@ async function digIfNeeded(pos) {
     await equipToolFor(block)
     await bot.dig(block)
     return true
+}
+
+async function digIfOre(pos, returnPos) {
+    const block = bot.blockAt(pos)
+    if (!block || !block.name.endsWith('_ore')) return false
+    
+    await mineVein(block)
+    await bot.pathfinder.goto(new goals.GoalBlock(returnPos.x, returnPos.y, returnPos.z))
+    return true
+}
+
+async function mineVein(ore) {
+    const ores = findConnectedBlocks(ore, (block) => block.name === ore.name)
+    bot.pathfinder.setMovements(makeMovements())
+    let amount = 0
+
+    for(const block of ores) {
+        const p = block.position
+        await bot.pathfinder.goto(new goals.GoalGetToBlock(p.x, p.y, p.z))
+        await equipToolFor(block)
+        await bot.dig(block)
+        await collectDrop()
+        amount++
+    }
+
+    bot.chat(ore.name + 'を' + amount + '個掘りました')
 }
