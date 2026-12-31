@@ -17,6 +17,15 @@ const directions = {
     west: {x: -1, z: 0}
 }
 
+const sides = [
+    {x: 0, y: 1, z: 0},
+    {x: 0, y: -1, z: 0},
+    {x: 1, y: 0, z:0},
+    {x: -1, y: 0, z: 0},
+    {x: 0, y: 0, z: 1},
+    {x: 0, y: 0, z: -1}
+]
+
 bot.on('spawn', () => {
     bot.chat('こんにちは、参加しました')
     })
@@ -257,7 +266,18 @@ async function digTunnel(direction, length) {
         const feetPos = start.offset(d.x * i, 0, d.z * i)
         const headPos = start.offset(d.x * i, 1, d.z * i)
 
+        if (isNextToLiquid(headPos)) {
+            bot.chat('この先に液体があるので止まります')
+            break
+        }
+
         if (await digIfNeeded(headPos))amount++
+
+        if (isNextToLiquid(feetPos)) {
+            bot.chat('この先に液体があるので止まります')
+            break
+        }
+
         if (await digIfNeeded(feetPos)) amount++
 
         await bot.pathfinder.goto(new goals.GoalBlock(feetPos.x, feetPos.y, feetPos.z))
@@ -305,6 +325,10 @@ async function mineVein(ore) {
 
     for(const block of ores) {
         const p = block.position
+        if (isNextToLiquid(p)) {
+            bot.chat('この先に液体があるので止まります')
+            break
+        }
         await bot.pathfinder.goto(new goals.GoalGetToBlock(p.x, p.y, p.z))
         await equipToolFor(block)
         await bot.dig(block)
@@ -313,4 +337,16 @@ async function mineVein(ore) {
     }
 
     bot.chat(ore.name + 'を' + amount + '個掘りました')
+}
+
+function isNextToLiquid(pos) {
+    for (const side of sides) {
+        const blockPos = pos.offset(side.x, side.y, side.z)
+        const block = bot.blockAt(blockPos)
+        if (!block || block.name ==='lava' || block.name === 'water') {
+            console.log('危険と判断: ', block ? block.name : 'ブロックが読めない', pos.offset(side.x, side.y, side.z))
+            return true
+        }
+    }
+    return false
 }
