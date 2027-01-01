@@ -1,4 +1,6 @@
 const mineflayer = require('mineflayer')
+const fs = require('fs')
+const { Vec3 } = require('vec3')
 const { pathfinder, Movements, goals } = require('mineflayer-pathfinder')
 
 const bot = mineflayer.createBot({
@@ -9,6 +11,10 @@ const bot = mineflayer.createBot({
 })
 
 bot.loadPlugin(pathfinder)
+
+process.on('unhandledRejection', (err) => {
+    console.log('受け止められなかったエラー: ', err)
+})
 
 const directions = {
     north: {x: 0, z: -1},
@@ -25,6 +31,18 @@ const sides = [
     {x: 0, y: 0, z: 1},
     {x: 0, y: 0, z: -1}
 ]
+
+let chests = {}
+if (fs.existsSync('chests.json')) {
+    const data = JSON.parse(fs.readFileSync('chests.json', 'utf8'))
+    for (const category of Object.keys(data)) {
+        const p = data[category]
+        chests[category] = new Vec3(p.x, p.y, p.z)
+    }
+}
+
+const oreItems = ['coal', 'raw_iron', 'raw_copper', 'raw_gold', 'diamond', 'emerald', 'lapis_lazuli', 'redstone']
+const otherStones = ['gravel', 'andesite', 'granite', 'diorite']
 
 bot.on('spawn', () => {
     bot.chat('こんにちは、参加しました')
@@ -107,6 +125,41 @@ bot.on('chat', (username, message) => {
             const branchLength = Number(words[3])
             const interval = Number(words[4])
             branchMine(d, mainLength, branchLength, interval).catch((err) => bot.chat('失敗しました: ' + err.message))
+        }
+
+        if (words[0] === 'setchest') {
+            const category = words[1]
+            const target = getPlayerEntity(username)
+            if (!target) return
+
+            const chest = bot.findBlock({
+                point: target.position,
+                matching: (block) => block.name === 'chest',
+                maxDistance: 3
+            })
+            if (!chest) {
+                bot.chat('近くにチェストが見つかりません')
+                return
+            }
+
+            chests[category] = chest.position
+            fs.writeFileSync('chests.json', JSON.stringify(chests, null, 2))
+            bot.chat(category + '用のチェストを登録しました: ' + chest.position)
+        }
+
+        if (message === 'store')
+            storeItems().catch((err) => bot.chat('失敗しました: ' + err.message))
+
+        if (message === 'chests') {
+            const categories = Object.keys(chests)
+            if (categories.length === 0) {
+                bot.chat('登録されているチェストはありません')
+                return
+            }
+            for (const category of categories) {
+                const p = chests[category]
+                bot.chat(category + ': ' + p.x + ',' + p.y + ',' + p.z)
+            }
         }
         
         } catch (err) {
@@ -278,6 +331,10 @@ async function digTunnel(d, length) {
 
         await bot.waitForChunksToLoad()
 
+        if (!(await checkInventory(bot.entity.position.floored()))) {
+            throw new Error('持ち物がいっぱいなので止まります')
+        }
+
         if (isNextToLiquid(headPos)) {
             bot.chat('この先に液体があるので止まります')
             break
@@ -355,6 +412,7 @@ async function mineVein(ore) {
         wait++
         }
         console.log('掘る:', block.name, '地面:', bot.entity.onGround, '水中:', bot.entity.isInWater, '道具:', bot.heldItem ? bot.heldItem.name : '素手', '予想時間:', bot.digTime(block))
+        console.log('硬さ:', block.hardness, '適正な道具の番号:', block.harvestTools, '持っている道具の番号:', bot.heldItem ? bot.heldItem.type : 'なし')
         await bot.dig(block)
         await collectDrop()
         amount++
@@ -390,4 +448,51 @@ async function branchMine(d, mainLength, branchLength, interval) {
         await bot.pathfinder.goto(new goals.GoalBlock(pos.x, pos.y, pos.z))
     }
     bot.chat('ブランチマイニングが終わりました')
+}
+
+function categoryOf(item) {
+    const itemName = item.name
+    if (itemName === 'cobblestone') return 'cobblestone'
+    if (itemName === 'dirt') return 'dirt'
+    if (oreItems.includes(itemName)) return 'ores'
+    if (otherStones.includes(itemName)) return 'otherStones'
+    return null
+}
+
+async function storeItems() {
+    bot.pathfinder.setMovements(makeMovements())
+
+    for (const category of Object.keys(chests)) {
+        const items = bot.inventory.items().filter((item) => categoryOf(item) === category)
+        if (items.length === 0) continue
+        
+        const pos = chests[category]
+        await bot.pathfinder.goto(new goals.GoalGetToBlock(pos.x, pos.y, pos.z))
+        
+        const container = await bot.openContainer(bot.blockAt(pos))
+        for (const item of items) {
+            await container.deposit(item.type, null, item.count)
+        }
+        container.close()
+        bot.chat(category + 'をしまいました')
+    }
+}
+
+async function checkInventory(returnPos) {
+    bot.pathfinder.setMovements(makeMovements())
+    const emptySlots = bot.inventory.emptySlotCount()
+    if (emptySlots > 2) return true
+    
+    bot.chat('持ち物がいっぱいなのでしまいに行きます')
+    await storeItems()
+
+    const emptySlotsAfter = bot.inventory.emptySlotCount()
+
+    if (emptySlotsAfter <= 2) {
+        bot.chat('しまえませんでした')
+        return false
+    }
+
+    await bot.pathfinder.goto(new goals.GoalBlock(returnPos.x, returnPos.y, returnPos.z))
+    return true
 }
