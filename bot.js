@@ -88,9 +88,25 @@ bot.on('chat', (username, message) => {
         }
 
         if (words[0] === 'tunnel') {
-            const direction = words[1]
+            const d = directions[words[1]]
+            if (!d) {
+                bot.chat(words[1] + 'という方角はわかりません')
+                return
+            }
             const length = Number(words[2])
-            digTunnel(direction, length).catch((err) => bot.chat('失敗しました: ' + err.message))
+            digTunnel(d, length).catch((err) => bot.chat('失敗しました: ' + err.message))
+        }
+
+        if (words[0] === 'branch') {
+            const d = directions[words[1]]
+            if (!d) {
+                bot.chat(words[1] + 'という方角はわかりません')
+                return
+            }
+            const mainLength = Number(words[2])
+            const branchLength = Number(words[3])
+            const interval = Number(words[4])
+            branchMine(d, mainLength, branchLength, interval).catch((err) => bot.chat('失敗しました: ' + err.message))
         }
         
         } catch (err) {
@@ -247,13 +263,7 @@ async function mineOre() {
     await mineVein(ore)
 }
 
-async function digTunnel(direction, length) {
-    const d = directions[direction]
-
-    if (!d) {
-        bot.chat(direction + 'という方角はわかりません')
-        return
-    }
+async function digTunnel(d, length) {
 
     const left = {x: d.z, z: -d.x}
     const right = {x: -d.z, z: d.x}
@@ -265,6 +275,8 @@ async function digTunnel(direction, length) {
 
         const feetPos = start.offset(d.x * i, 0, d.z * i)
         const headPos = start.offset(d.x * i, 1, d.z * i)
+
+        await bot.waitForChunksToLoad()
 
         if (isNextToLiquid(headPos)) {
             bot.chat('この先に液体があるので止まります')
@@ -297,7 +309,7 @@ async function digTunnel(direction, length) {
         if (await digIfOre(underPos, feetPos)) amount++
     }
 
-    bot.chat(amount + 'ブロック掘りました')
+    return amount
 }
 
 async function digIfNeeded(pos) {
@@ -305,6 +317,12 @@ async function digIfNeeded(pos) {
     if (!block || block.name === 'air') return false
 
     await equipToolFor(block)
+    // console.log('掘る:', block.name, '地面:', bot.entity.onGround, '水中:', bot.entity.isInWater, '道具:', bot.heldItem ? bot.heldItem.name : '素手', '予想時間:', bot.digTime(block))
+    let wait = 0
+    while (!bot.entity.onGround && wait < 20) {
+        await bot.waitForTicks(1)
+        wait++
+    }
     await bot.dig(block)
     return true
 }
@@ -331,6 +349,12 @@ async function mineVein(ore) {
         }
         await bot.pathfinder.goto(new goals.GoalGetToBlock(p.x, p.y, p.z))
         await equipToolFor(block)
+        let wait = 0
+        while (!bot.entity.onGround && wait < 20) {
+        await bot.waitForTicks(1)
+        wait++
+        }
+        console.log('掘る:', block.name, '地面:', bot.entity.onGround, '水中:', bot.entity.isInWater, '道具:', bot.heldItem ? bot.heldItem.name : '素手', '予想時間:', bot.digTime(block))
         await bot.dig(block)
         await collectDrop()
         amount++
@@ -349,4 +373,21 @@ function isNextToLiquid(pos) {
         }
     }
     return false
+}
+
+async function branchMine(d, mainLength, branchLength, interval) {
+    const left = {x: d.z, z: -d.x}
+    const right = {x: -d.z, z: d.x}
+    bot.pathfinder.setMovements(makeMovements())
+
+    const count = Math.floor(mainLength / interval)
+    for (let i = 0; i < count; i++) {
+        await digTunnel(d, interval)
+        const pos = bot.entity.position.floored()
+        await digTunnel(left, branchLength)
+        await bot.pathfinder.goto(new goals.GoalBlock(pos.x, pos.y, pos.z))
+        await digTunnel(right, branchLength)
+        await bot.pathfinder.goto(new goals.GoalBlock(pos.x, pos.y, pos.z))
+    }
+    bot.chat('ブランチマイニングが終わりました')
 }
