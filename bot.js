@@ -293,12 +293,18 @@ async function comeTo(username) {
 }
 
 async function equipToolFor(block) {
+    console.log('素材: ', block.name, block.material)
     const toolFor = block.material
-    if (toolFor && toolFor.startsWith('mineable/')) {
-        const toolType = toolFor.split('/')[1]
+    if (!toolFor) return
 
-        await equipBestTool(toolType)
+    let toolType = null
+    if (toolFor.startsWith('mineable/')) {
+        toolType = toolFor.split('/')[1]
+    } else if (toolFor.startsWith('incorrect_for_')) {
+        toolType = 'pickaxe'
     }
+
+    if (toolType) await equipBestTool(toolType)
 }
 
 async function mineOre() {
